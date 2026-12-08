@@ -149,6 +149,7 @@
           <div class="flex items-center gap-2">
             <span class="font-medium text-[var(--foreground)]">RISC-V Assembly</span>
             <span id="statusDot" class="inline-block w-2 h-2 rounded-full dot-success" title="Ready"></span>
+            <span id="autoSaveStatus" class="text-[11px] mono text-[var(--muted-foreground)]"></span>
           </div>
           <div class="flex items-center gap-1.5">
             <select id="presetSelect" class="text-xs px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] focus:outline-none">
@@ -1010,6 +1011,7 @@ nop`,
       `).join('');
 
       updateGutterAndCursor();
+      if (typeof scheduleAutoSave === 'function') scheduleAutoSave();
     }
 
     function setVimMode(mode) {
@@ -2035,11 +2037,50 @@ nop`,
       }
     }
 
-    function saveDraft() {
-      try { localStorage.setItem(DRAFT_KEY, asmInput.value); } catch {}
+    const ACTIVE_PRESET_KEY = 'asm2rom-active-preset';
+    const autoSaveStatusEl = document.getElementById('autoSaveStatus');
+    let autoSaveTimer = null;
+    let autoSaveBadgeTimer = null;
+    let isInitializing = true;
+
+    function saveDraft(showStatus = false) {
+      try {
+        localStorage.setItem(DRAFT_KEY, asmInput.value);
+        localStorage.setItem(ACTIVE_PRESET_KEY, presetSelect.value);
+        if (presetSelect.value.startsWith('tpl:')) {
+          const tplName = presetSelect.value.slice(4);
+          const map = loadTemplates();
+          if (tplName in map && map[tplName] !== asmInput.value) {
+            map[tplName] = asmInput.value;
+            saveTemplates(map);
+          }
+        }
+        if (showStatus && autoSaveStatusEl) {
+          autoSaveStatusEl.textContent = 'Auto-saved';
+          clearTimeout(autoSaveBadgeTimer);
+          autoSaveBadgeTimer = setTimeout(() => { autoSaveStatusEl.textContent = ''; }, 1800);
+        }
+      } catch {}
     }
 
-    asmInput.addEventListener('input', saveDraft);
+    function scheduleAutoSave() {
+      if (isInitializing) return;
+      clearTimeout(autoSaveTimer);
+      autoSaveTimer = setTimeout(() => {
+        autoSaveTimer = null;
+        saveDraft(true);
+      }, 300);
+    }
+
+    window.addEventListener('beforeunload', () => {
+      if (autoSaveTimer) {
+        clearTimeout(autoSaveTimer);
+        autoSaveTimer = null;
+        saveDraft(false);
+      }
+    });
+
+    asmInput.addEventListener('input', scheduleAutoSave);
 
     saveBtn.addEventListener('click', () => {
       const map = loadTemplates();
@@ -2048,8 +2089,8 @@ nop`,
         : nextDefaultTemplateName(map);
       map[targetName] = asmInput.value;
       saveTemplates(map);
-      saveDraft();
       renderSavedOptions(`tpl:${targetName}`);
+      saveDraft(false);
       const orig = saveBtn.textContent;
       saveBtn.textContent = 'Saved!';
       setTimeout(() => saveBtn.textContent = orig, 1200);
@@ -2062,6 +2103,7 @@ nop`,
       delete map[name];
       saveTemplates(map);
       renderSavedOptions('full');
+      saveDraft(false);
     });
 
     presetSelect.addEventListener('change', () => {
@@ -2071,7 +2113,7 @@ nop`,
       } else {
         delTemplateBtn.classList.add('hidden');
         asmInput.value = PRESETS[val] || '';
-        saveDraft();
+        saveDraft(false);
         render();
         simReset();
         renderSavedOptions();
@@ -2079,11 +2121,16 @@ nop`,
     });
 
     renderSavedOptions();
+    const savedActivePreset = (() => { try { return localStorage.getItem(ACTIVE_PRESET_KEY); } catch { return null; } })();
+    if (savedActivePreset && Array.from(presetSelect.options).some(o => o.value === savedActivePreset)) {
+      updateSavedSelectionUI(savedActivePreset);
+    }
     const initialDraft = (() => { try { return localStorage.getItem(DRAFT_KEY); } catch { return null; } })();
     asmInput.value = initialDraft !== null ? initialDraft : PRESETS.full;
     renderISA('ALL');
     render();
     simReset();
+    isInitializing = false;
 
     (() => {
       const el = document.getElementById('commitHashLink');
