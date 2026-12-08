@@ -955,7 +955,7 @@ nop`,
         errorBox.classList.remove('hidden');
         errorBox.innerHTML = errors.map(e => `<div>• ${escapeHtml(e)}</div>`).join('');
       } else {
-        statusText.innerHTML = `<span class="inline-block w-2 h-2 rounded-full dot-success"></span><span>編譯成功</span>`;
+        statusText.innerHTML = `<span class="inline-block w-2 h-2 rounded-full dot-success"></span><span>轉換成功</span>`;
         errorBox.classList.add('hidden');
         errorBox.innerHTML = '';
       }
