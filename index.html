@@ -119,10 +119,7 @@
           <option value="lsu">範本：Load / Store 記憶體存取</option>
           <option value="empty">空白範本</option>
         </select>
-        <button id="copyBtn" class="text-xs px-3 py-1.5 rounded-md btn-primary font-medium hover:opacity-90 transition cursor-pointer">
-          Copy
-        </button>
-        <button id="downloadBtn" class="text-xs px-3 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] font-medium hover:opacity-80 transition cursor-pointer">
+        <button id="downloadBtn" class="text-xs px-3 py-1.5 rounded-md btn-primary font-medium hover:opacity-90 transition cursor-pointer">
           Download
         </button>
         <button id="themeToggle" class="p-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:opacity-80 transition cursor-pointer flex items-center justify-center" title="Toggle theme" aria-label="Toggle theme"></button>
@@ -776,7 +773,6 @@ nop`,
     const byteSize = document.getElementById('byteSize');
     const includeComments = document.getElementById('includeComments');
     const presetSelect = document.getElementById('presetSelect');
-    const copyBtn = document.getElementById('copyBtn');
     const downloadBtn = document.getElementById('downloadBtn');
 
     let latestPlainSV = '';
@@ -1256,14 +1252,6 @@ nop`,
     }
 
     svOutput.addEventListener('click', copySVText);
-
-    copyBtn.addEventListener('click', async () => {
-      if (await copySVText()) {
-        const orig = copyBtn.textContent;
-        copyBtn.textContent = 'Copied!';
-        setTimeout(() => copyBtn.textContent = orig, 1500);
-      }
-    });
 
     downloadBtn.addEventListener('click', () => {
       const blob = new Blob([latestPlainSV + '\n'], { type: 'text/plain;charset=utf-8' });
