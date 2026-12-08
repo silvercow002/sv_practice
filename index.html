@@ -120,37 +120,35 @@
       </div>
     </header>
 
-    <div id="statusBar" class="text-xs px-3 py-2 rounded-md border border-[var(--border)] bg-[var(--card)] flex flex-wrap items-center justify-between gap-2">
-      <div id="statusText" class="flex items-center gap-2 text-[var(--foreground)]">
-        <span class="inline-block w-2 h-2 rounded-full dot-success"></span>
-        <span>就緒</span>
-      </div>
-      <div class="flex items-center gap-4 text-[var(--muted-foreground)] mono">
-        <span id="instCount">0 條指令</span>
-        <span id="byteSize">0 bytes</span>
-      </div>
-    </div>
-
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
       <section class="flex flex-col rounded-lg border border-[var(--border)] bg-[var(--card)] overflow-hidden">
         <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 border-b border-[var(--border)] text-xs">
-          <span class="font-medium text-[var(--foreground)]">RISC-V Assembly</span>
+          <div class="flex items-center gap-2">
+            <span class="font-medium text-[var(--foreground)]">RISC-V Assembly</span>
+            <span id="statusDot" class="inline-block w-2 h-2 rounded-full dot-success" title="Ready"></span>
+          </div>
           <div class="flex items-center gap-1.5">
             <select id="presetSelect" class="text-xs px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] focus:outline-none">
-              <option value="full">範本：完整指令測試</option>
-              <option value="loop">範本：迴圈範例 (含 Label)</option>
-              <option value="lsu">範本：Load / Store 記憶體存取</option>
-              <option value="empty">空白範本</option>
-              <option value="saved">Saved (Local)</option>
+              <optgroup label="Built-in">
+                <option value="full">範本：完整指令測試</option>
+                <option value="loop">範本：迴圈範例 (含 Label)</option>
+                <option value="lsu">範本：Load / Store 記憶體存取</option>
+                <option value="empty">空白範本</option>
+              </optgroup>
+              <optgroup id="savedGroup" label="Saved (Local)"></optgroup>
             </select>
-            <button id="saveBtn" type="button" class="text-xs px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:opacity-80 transition cursor-pointer" title="Save to localStorage">
+            <button id="saveBtn" type="button" class="text-xs px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:opacity-80 transition cursor-pointer" title="Save as template in localStorage">
               Save
+            </button>
+            <button id="delTemplateBtn" type="button" class="hidden text-xs px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--error)] hover:opacity-80 transition cursor-pointer" title="Delete selected saved template">
+              Del
             </button>
           </div>
         </div>
         <div class="flex w-full h-[406px] overflow-hidden">
           <div id="lineGutter" class="gutter-col w-11 shrink-0 overflow-hidden border-r border-[var(--border)] bg-[var(--background)] text-right"></div>
           <div class="relative flex-1 h-full overflow-hidden">
+            <div id="activeLineBar" class="pointer-events-none absolute left-0 right-0 h-6" style="top:12px;background:rgba(37,99,235,0.08);"></div>
             <pre id="asmHighlight" aria-hidden="true" class="editor-layer absolute inset-0 w-full h-full pointer-events-none text-[var(--foreground)]"></pre>
             <textarea
               id="asmInput"
@@ -160,7 +158,7 @@
             ></textarea>
           </div>
         </div>
-        <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 border-t border-[var(--border)] bg-[var(--background)] text-xs">
+        <div class="flex flex-wrap items-start justify-between gap-2 px-3 py-1.5 border-t border-[var(--border)] bg-[var(--background)] text-xs">
           <div class="flex items-center gap-2">
             <div class="inline-flex rounded border border-[var(--border)] overflow-hidden">
               <button type="button" data-keymap="default" class="keymap-btn px-2 py-0.5 font-medium btn-primary cursor-pointer">Default</button>
@@ -170,9 +168,15 @@
             <span id="vimBadge" class="hidden mono px-1.5 py-0.5 rounded text-[11px] font-semibold border border-[var(--border)] text-[var(--foreground)]">-- NORMAL --</span>
             <span id="keymapHint" class="mono text-[var(--muted-foreground)]"></span>
           </div>
-          <div class="flex items-center gap-3 mono text-[var(--muted-foreground)]">
-            <span id="cursorPos">Ln 1, Col 1</span>
-            <span id="totalLines">1 line</span>
+          <div class="flex flex-col items-end mono text-[var(--muted-foreground)] leading-tight gap-0.5">
+            <div class="flex items-center gap-3">
+              <span id="cursorPos">Ln 1, Col 1</span>
+              <span id="totalLines">1 line</span>
+            </div>
+            <div class="flex items-center gap-3 text-[11px] opacity-80">
+              <span id="instCount">0 條指令</span>
+              <span id="byteSize">0 bytes</span>
+            </div>
           </div>
         </div>
         <div id="errorBox" class="hidden border-t border-[var(--border)] px-3 py-2 bg-[var(--background)] text-xs text-[var(--error)] space-y-1 max-h-36 overflow-y-auto mono"></div>
@@ -263,13 +267,10 @@
             </div>
             <div>
               <div class="flex items-center justify-between mb-1.5 gap-2">
-                <span class="font-semibold text-[var(--foreground)]">Data Memory (4 Banks × 128)</span>
-                <div class="flex items-center gap-2">
-                  <div class="inline-flex rounded border border-[var(--border)] overflow-hidden">
-                    <button type="button" data-memview="written" class="memview-btn px-1.5 py-0.5 btn-primary cursor-pointer">Written</button>
-                    <button type="button" data-memview="all" class="memview-btn px-1.5 py-0.5 text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer border-l border-[var(--border)]">0–127</button>
-                  </div>
-                  <span id="simMemCount" class="text-[var(--muted-foreground)] mono">0 rows</span>
+                <span class="font-semibold text-[var(--foreground)]">Data Memory</span>
+                <div class="inline-flex rounded border border-[var(--border)] overflow-hidden">
+                  <button type="button" data-memview="written" class="memview-btn px-1.5 py-0.5 btn-primary cursor-pointer">Written</button>
+                  <button type="button" data-memview="all" class="memview-btn px-1.5 py-0.5 text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer border-l border-[var(--border)]">0–127</button>
                 </div>
               </div>
               <div id="simMem" class="rounded border border-[var(--border)] bg-[var(--background)] mono text-[var(--muted-foreground)] overflow-x-auto">
@@ -788,7 +789,8 @@ nop`,
     const svOutput = document.getElementById('svOutput');
     const breakdownBody = document.getElementById('breakdownBody');
     const errorBox = document.getElementById('errorBox');
-    const statusText = document.getElementById('statusText');
+    const statusDot = document.getElementById('statusDot');
+    const activeLineBar = document.getElementById('activeLineBar');
     const instCount = document.getElementById('instCount');
     const byteSize = document.getElementById('byteSize');
     const includeComments = document.getElementById('includeComments');
@@ -920,12 +922,15 @@ nop`,
       }
       lineGutter.innerHTML = html;
       lineGutter.scrollTop = asmInput.scrollTop;
+      activeLineBar.style.top = `${12 + (line - 1) * 24 - asmInput.scrollTop}px`;
     }
 
     function syncScroll() {
       asmHighlight.scrollTop = asmInput.scrollTop;
       asmHighlight.scrollLeft = asmInput.scrollLeft;
       lineGutter.scrollTop = asmInput.scrollTop;
+      const { line } = getCursorLineCol();
+      activeLineBar.style.top = `${12 + (line - 1) * 24 - asmInput.scrollTop}px`;
     }
 
     function render() {
@@ -943,15 +948,17 @@ nop`,
         if (m) lastErrorLines.add(parseInt(m[1], 10));
       }
 
-      instCount.textContent = `${encoded.length} 條指令`;
+      instCount.textContent = `${encoded.length} inst`;
       byteSize.textContent = `${encoded.length * 4} bytes`;
 
       if (errors.length > 0) {
-        statusText.innerHTML = `<span class="inline-block w-2 h-2 rounded-full dot-error"></span><span>發現 ${errors.length} 個錯誤</span>`;
+        statusDot.className = 'inline-block w-2 h-2 rounded-full dot-error';
+        statusDot.title = `${errors.length} error(s)`;
         errorBox.classList.remove('hidden');
         errorBox.innerHTML = errors.map(e => `<div>• ${escapeHtml(e)}</div>`).join('');
       } else {
-        statusText.innerHTML = `<span class="inline-block w-2 h-2 rounded-full dot-success"></span><span>轉換成功</span>`;
+        statusDot.className = 'inline-block w-2 h-2 rounded-full dot-success';
+        statusDot.title = 'OK';
         errorBox.classList.add('hidden');
         errorBox.innerHTML = '';
       }
@@ -1321,11 +1328,12 @@ nop`,
     svOutput.addEventListener('click', copySVText);
 
     downloadBtn.addEventListener('click', () => {
-      const blob = new Blob([latestPlainSV + '\n'], { type: 'text/plain;charset=utf-8' });
+      const htmlContent = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+      const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'Program_Rom.sv';
+      a.download = 'asm2progmem.html';
       a.click();
       URL.revokeObjectURL(url);
     });
@@ -1516,7 +1524,6 @@ nop`,
     const simLastInstEl = document.getElementById('simLastInst');
     const simRegsEl = document.getElementById('simRegs');
     const simMemEl = document.getElementById('simMem');
-    const simMemCountEl = document.getElementById('simMemCount');
 
     const REG_ABI_NAMES = [
       'zero','ra','sp','gp','tp','t0','t1','t2',
@@ -1613,7 +1620,7 @@ nop`,
         rows.push(idx);
       }
 
-      simMemCountEl.textContent = `${rows.length} / 128 rows`;
+      rows.reverse();
       if (rows.length === 0) {
         simMemEl.innerHTML = '<div class="p-2">No data written</div>';
       } else {
@@ -1857,8 +1864,34 @@ nop`,
     });
 
     const saveBtn = document.getElementById('saveBtn');
+    const delTemplateBtn = document.getElementById('delTemplateBtn');
+    const savedGroup = document.getElementById('savedGroup');
     const DRAFT_KEY = 'asm2rom-draft';
-    const SAVED_KEY = 'asm2rom-saved';
+    const TEMPLATES_KEY = 'asm2rom-templates';
+
+    function loadTemplates() {
+      try {
+        const raw = localStorage.getItem(TEMPLATES_KEY);
+        return raw ? JSON.parse(raw) : {};
+      } catch {
+        return {};
+      }
+    }
+
+    function saveTemplates(map) {
+      try { localStorage.setItem(TEMPLATES_KEY, JSON.stringify(map)); } catch {}
+    }
+
+    function renderSavedOptions(selectKey) {
+      const map = loadTemplates();
+      const names = Object.keys(map);
+      savedGroup.innerHTML = names.map(name =>
+        `<option value="tpl:${escapeHtml(name)}">${escapeHtml(name)}</option>`
+      ).join('');
+      savedGroup.classList.toggle('hidden', names.length === 0);
+      if (selectKey) presetSelect.value = selectKey;
+      delTemplateBtn.classList.toggle('hidden', !presetSelect.value.startsWith('tpl:'));
+    }
 
     function saveDraft() {
       try { localStorage.setItem(DRAFT_KEY, asmInput.value); } catch {}
@@ -1867,34 +1900,50 @@ nop`,
     asmInput.addEventListener('input', saveDraft);
 
     saveBtn.addEventListener('click', () => {
-      try {
-        localStorage.setItem(SAVED_KEY, asmInput.value);
-        localStorage.setItem(DRAFT_KEY, asmInput.value);
-        const orig = saveBtn.textContent;
-        saveBtn.textContent = 'Saved!';
-        setTimeout(() => saveBtn.textContent = orig, 1200);
-      } catch {}
+      const curSel = presetSelect.value.startsWith('tpl:') ? presetSelect.value.slice(4) : '';
+      const name = prompt('Template name:', curSel || 'my_program');
+      if (!name || !name.trim()) return;
+      const cleanName = name.trim();
+      const map = loadTemplates();
+      map[cleanName] = asmInput.value;
+      saveTemplates(map);
+      saveDraft();
+      renderSavedOptions(`tpl:${cleanName}`);
+      const orig = saveBtn.textContent;
+      saveBtn.textContent = 'Saved!';
+      setTimeout(() => saveBtn.textContent = orig, 1200);
+    });
+
+    delTemplateBtn.addEventListener('click', () => {
+      if (!presetSelect.value.startsWith('tpl:')) return;
+      const name = presetSelect.value.slice(4);
+      const map = loadTemplates();
+      delete map[name];
+      saveTemplates(map);
+      renderSavedOptions('full');
     });
 
     presetSelect.addEventListener('change', () => {
-      if (presetSelect.value === 'saved') {
-        try {
-          const s = localStorage.getItem(SAVED_KEY);
-          if (s !== null) {
-            asmInput.value = s;
-            saveDraft();
-            render();
-            simReset();
-          }
-        } catch {}
+      const val = presetSelect.value;
+      delTemplateBtn.classList.toggle('hidden', !val.startsWith('tpl:'));
+      if (val.startsWith('tpl:')) {
+        const map = loadTemplates();
+        const name = val.slice(4);
+        if (name in map) {
+          asmInput.value = map[name];
+          saveDraft();
+          render();
+          simReset();
+        }
       } else {
-        asmInput.value = PRESETS[presetSelect.value] || '';
+        asmInput.value = PRESETS[val] || '';
         saveDraft();
         render();
         simReset();
       }
     });
 
+    renderSavedOptions();
     const initialDraft = (() => { try { return localStorage.getItem(DRAFT_KEY); } catch { return null; } })();
     asmInput.value = initialDraft !== null ? initialDraft : PRESETS.full;
     renderISA('ALL');
