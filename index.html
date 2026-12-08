@@ -257,11 +257,11 @@
             </div>
             <div>
               <div class="flex items-center justify-between mb-1.5 gap-2">
-                <span class="font-semibold text-[var(--foreground)]">Data Memory (4 Banks × 64)</span>
+                <span class="font-semibold text-[var(--foreground)]">Data Memory (4 Banks × 128)</span>
                 <div class="flex items-center gap-2">
                   <div class="inline-flex rounded border border-[var(--border)] overflow-hidden">
                     <button type="button" data-memview="written" class="memview-btn px-1.5 py-0.5 btn-primary cursor-pointer">Written</button>
-                    <button type="button" data-memview="all" class="memview-btn px-1.5 py-0.5 text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer border-l border-[var(--border)]">0–63</button>
+                    <button type="button" data-memview="all" class="memview-btn px-1.5 py-0.5 text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer border-l border-[var(--border)]">0–127</button>
                   </div>
                   <span id="simMemCount" class="text-[var(--muted-foreground)] mono">0 rows</span>
                 </div>
@@ -275,7 +275,7 @@
       </section>
     </div>
 
-    <footer class="pt-3 border-t border-[var(--border)] flex flex-wrap items-center justify-center gap-3 text-xs text-[var(--muted-foreground)]">
+    <footer class="pt-3 border-t border-[var(--border)] flex flex-col items-center justify-center gap-1 text-center text-xs text-[var(--muted-foreground)]">
       <a href="https://github.com/silvercow002/sv_practice" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 hover:text-[var(--foreground)] transition">
         <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/></svg>
         <span class="mono">silvercow002/sv_practice</span>
@@ -1045,6 +1045,24 @@ nop`,
     });
 
     asmInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && (currentKeymap !== 'vim' || vimMode === 'INSERT')) {
+        e.preventDefault();
+        const start = asmInput.selectionStart;
+        const end = asmInput.selectionEnd;
+        const val = asmInput.value;
+        const { start: lStart } = getLineBounds(val, start);
+        const lineBeforeCaret = val.slice(lStart, start);
+        const indentMatch = /^\s*/.exec(lineBeforeCaret);
+        let indent = indentMatch ? indentMatch[0] : '';
+        const codeOnly = stripComment(lineBeforeCaret).code;
+        if (codeOnly.endsWith(':')) indent += '    ';
+        pushUndo();
+        asmInput.value = val.slice(0, start) + '\n' + indent + val.slice(end);
+        setCaret(start + 1 + indent.length);
+        render();
+        return;
+      }
+
       if (e.key === 'Tab' && (currentKeymap !== 'vim' || vimMode === 'INSERT')) {
         e.preventDefault();
         const start = asmInput.selectionStart;
@@ -1475,8 +1493,8 @@ nop`,
     const sim = {
       pc: 0,
       regs: new Int32Array(32),
-      banks: [new Uint8Array(64), new Uint8Array(64), new Uint8Array(64), new Uint8Array(64)],
-      written: [new Uint8Array(64), new Uint8Array(64), new Uint8Array(64), new Uint8Array(64)],
+      banks: [new Uint8Array(128), new Uint8Array(128), new Uint8Array(128), new Uint8Array(128)],
+      written: [new Uint8Array(128), new Uint8Array(128), new Uint8Array(128), new Uint8Array(128)],
       lastMemCells: new Set(),
       memView: 'written', // 'written' | 'all'
       steps: 0,
@@ -1493,13 +1511,13 @@ nop`,
 
     function readMemByte(addr) {
       const a = addr >>> 0;
-      return sim.banks[a & 3][(a >>> 2) & 0x3f];
+      return sim.banks[a & 3][(a >>> 2) & 0x7f];
     }
 
     function writeMemByte(addr, val) {
       const a = addr >>> 0;
       const b = a & 3;
-      const idx = (a >>> 2) & 0x3f;
+      const idx = (a >>> 2) & 0x7f;
       sim.banks[b][idx] = val & 0xff;
       sim.written[b][idx] = 1;
       sim.lastMemCells.add(`${b}:${idx}`);
@@ -1554,13 +1572,13 @@ nop`,
       simRegsEl.innerHTML = regHtml;
 
       const rows = [];
-      for (let idx = 0; idx < 64; idx++) {
+      for (let idx = 0; idx < 128; idx++) {
         const anyWritten = sim.written[0][idx] || sim.written[1][idx] || sim.written[2][idx] || sim.written[3][idx];
         if (sim.memView === 'written' && !anyWritten) continue;
         rows.push(idx);
       }
 
-      simMemCountEl.textContent = `${rows.length} / 64 rows`;
+      simMemCountEl.textContent = `${rows.length} / 128 rows`;
       if (rows.length === 0) {
         simMemEl.innerHTML = '<div class="p-2">No data written</div>';
       } else {
