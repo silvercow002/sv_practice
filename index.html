@@ -1063,13 +1063,47 @@ nop`,
         return;
       }
 
-      if (e.key === 'Tab' && (currentKeymap !== 'vim' || vimMode === 'INSERT')) {
+      if (e.key === 'Tab' && (currentKeymap !== 'vim' || vimMode !== 'NORMAL')) {
         e.preventDefault();
         const start = asmInput.selectionStart;
         const end = asmInput.selectionEnd;
+        const val = asmInput.value;
         pushUndo();
-        asmInput.value = asmInput.value.slice(0, start) + '    ' + asmInput.value.slice(end);
-        setCaret(start + 4);
+
+        if (!e.shiftKey && start === end) {
+          asmInput.value = val.slice(0, start) + '    ' + val.slice(end);
+          setCaret(start + 4);
+        } else {
+          const lineStart = val.lastIndexOf('\n', start - 1) + 1;
+          let lineEnd = val.indexOf('\n', end > start && val[end - 1] === '\n' ? end - 1 : end);
+          if (lineEnd === -1) lineEnd = val.length;
+          const block = val.slice(lineStart, lineEnd);
+          const lines = block.split('\n');
+
+          let newStart = start;
+          let newEnd = end;
+          const updated = lines.map((ln, idx) => {
+            if (!e.shiftKey) {
+              if (idx === 0) newStart += 4;
+              newEnd += 4;
+              return '    ' + ln;
+            } else {
+              const m = /^( {1,4}|\t)/.exec(ln);
+              const removed = m ? m[0].length : 0;
+              if (idx === 0) newStart = Math.max(lineStart, newStart - removed);
+              newEnd = Math.max(newStart, newEnd - removed);
+              return ln.slice(removed);
+            }
+          }).join('\n');
+
+          asmInput.value = val.slice(0, lineStart) + updated + val.slice(lineEnd);
+          if (start === end) {
+            setCaret(newStart);
+          } else {
+            asmInput.setSelectionRange(newStart, newEnd);
+            updateGutterAndCursor();
+          }
+        }
         render();
         return;
       }
