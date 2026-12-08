@@ -7,13 +7,13 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     :root {
-      --background: #0f172a;
-      --card: #1e293b;
-      --foreground: #f1f5f9;
-      --muted-foreground: #94a3b8;
-      --border: #334155;
+      --background: #111113;
+      --card: #18181b;
+      --foreground: #f4f4f5;
+      --muted-foreground: #a1a1aa;
+      --border: #27272a;
       --primary: #38bdf8;
-      --primary-foreground: #0f172a;
+      --primary-foreground: #09090b;
       --success: #22c55e;
       --error: #ef4444;
       --chart-1: #22d3ee;
@@ -22,12 +22,12 @@
       --chart-4: #c084fc;
     }
     @media (prefers-color-scheme: light) {
-      :root {
-        --background: #f8fafc;
+      :root:not([data-theme="dark"]) {
+        --background: #f4f4f5;
         --card: #ffffff;
-        --foreground: #0f172a;
-        --muted-foreground: #64748b;
-        --border: #e2e8f0;
+        --foreground: #18181b;
+        --muted-foreground: #71717a;
+        --border: #e4e4e7;
         --primary: #0284c7;
         --primary-foreground: #ffffff;
         --success: #16a34a;
@@ -37,6 +37,21 @@
         --chart-3: #d97706;
         --chart-4: #7c3aed;
       }
+    }
+    :root[data-theme="light"] {
+      --background: #f4f4f5;
+      --card: #ffffff;
+      --foreground: #18181b;
+      --muted-foreground: #71717a;
+      --border: #e4e4e7;
+      --primary: #0284c7;
+      --primary-foreground: #ffffff;
+      --success: #16a34a;
+      --error: #dc2626;
+      --chart-1: #0891b2;
+      --chart-2: #059669;
+      --chart-3: #d97706;
+      --chart-4: #7c3aed;
     }
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; }
     .tok-kw { color: var(--primary, #2563eb); font-weight: 600; }
@@ -124,6 +139,9 @@
         </button>
         <button id="downloadBtn" class="text-xs px-3 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] font-medium hover:opacity-80 transition cursor-pointer">
           下載 Program_Rom.sv
+        </button>
+        <button id="themeToggle" class="text-xs px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:opacity-80 transition cursor-pointer" title="切換淺色 / 深色主題">
+          切換主題
         </button>
       </div>
     </header>
@@ -1363,6 +1381,20 @@ nop`,
         btn.classList.remove('text-[var(--muted-foreground)]');
         renderISA(btn.dataset.type);
       });
+    });
+
+    const themeToggle = document.getElementById('themeToggle');
+    function applyTheme(t) {
+      document.documentElement.setAttribute('data-theme', t);
+      themeToggle.textContent = t === 'light' ? '深色模式' : '淺色模式';
+      try { localStorage.setItem('asm2rom-theme', t); } catch {}
+    }
+    const savedTheme = (() => { try { return localStorage.getItem('asm2rom-theme'); } catch { return null; } })();
+    const initialTheme = savedTheme || (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    applyTheme(initialTheme);
+    themeToggle.addEventListener('click', () => {
+      const cur = document.documentElement.getAttribute('data-theme');
+      applyTheme(cur === 'light' ? 'dark' : 'light');
     });
 
     asmInput.value = PRESETS.full;
