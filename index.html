@@ -7,38 +7,6 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     :root {
-      --background: #111113;
-      --card: #18181b;
-      --foreground: #f4f4f5;
-      --muted-foreground: #a1a1aa;
-      --border: #27272a;
-      --primary: #38bdf8;
-      --primary-foreground: #09090b;
-      --success: #22c55e;
-      --error: #ef4444;
-      --chart-1: #22d3ee;
-      --chart-2: #34d399;
-      --chart-3: #fbbf24;
-      --chart-4: #c084fc;
-    }
-    @media (prefers-color-scheme: light) {
-      :root:not([data-theme="dark"]) {
-        --background: #f4f4f5;
-        --card: #ffffff;
-        --foreground: #18181b;
-        --muted-foreground: #71717a;
-        --border: #e4e4e7;
-        --primary: #0284c7;
-        --primary-foreground: #ffffff;
-        --success: #16a34a;
-        --error: #dc2626;
-        --chart-1: #0891b2;
-        --chart-2: #059669;
-        --chart-3: #d97706;
-        --chart-4: #7c3aed;
-      }
-    }
-    :root[data-theme="light"] {
       --background: #f4f4f5;
       --card: #ffffff;
       --foreground: #18181b;
@@ -52,6 +20,21 @@
       --chart-2: #059669;
       --chart-3: #d97706;
       --chart-4: #7c3aed;
+    }
+    :root[data-theme="dark"] {
+      --background: #111113;
+      --card: #18181b;
+      --foreground: #f4f4f5;
+      --muted-foreground: #a1a1aa;
+      --border: #27272a;
+      --primary: #38bdf8;
+      --primary-foreground: #09090b;
+      --success: #22c55e;
+      --error: #ef4444;
+      --chart-1: #22d3ee;
+      --chart-2: #34d399;
+      --chart-3: #fbbf24;
+      --chart-4: #c084fc;
     }
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; }
     .tok-kw { color: var(--primary, #2563eb); font-weight: 600; }
@@ -140,14 +123,12 @@
           <option value="empty">空白範本</option>
         </select>
         <button id="copyBtn" class="text-xs px-3 py-1.5 rounded-md btn-primary font-medium hover:opacity-90 transition cursor-pointer">
-          複製 SV 程式碼
+          Copy
         </button>
         <button id="downloadBtn" class="text-xs px-3 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] font-medium hover:opacity-80 transition cursor-pointer">
-          下載 Program_Rom.sv
+          Download
         </button>
-        <button id="themeToggle" class="text-xs px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:opacity-80 transition cursor-pointer" title="切換淺色 / 深色主題">
-          切換主題
-        </button>
+        <button id="themeToggle" class="p-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:opacity-80 transition cursor-pointer flex items-center justify-center" title="Toggle theme" aria-label="Toggle theme"></button>
       </div>
     </header>
 
@@ -165,7 +146,7 @@
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
       <section class="flex flex-col rounded-lg border border-[var(--border)] bg-[var(--card)] overflow-hidden">
         <div class="flex items-center justify-between px-3 py-2 border-b border-[var(--border)] text-xs">
-          <span class="font-medium text-[var(--foreground)]">RISC-V Assembly 輸入</span>
+          <span class="font-medium text-[var(--foreground)]">RISC-V Assembly</span>
           <span class="text-[var(--muted-foreground)]">支援 Label、x0-x31 / ABI 名稱、逗號或空格分隔</span>
         </div>
         <div class="flex w-full h-[406px] overflow-hidden">
@@ -205,13 +186,13 @@
               Program_Rom.sv
             </button>
             <button data-tab="table" class="tab-btn px-2.5 py-1 rounded font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">
-              編碼拆解
+              Breakdown
             </button>
             <button data-tab="isa" class="tab-btn px-2.5 py-1 rounded font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">
-              指令用法 (依 Type)
+              ISA Guide
             </button>
             <button data-tab="sim" class="tab-btn px-2.5 py-1 rounded font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">
-              單步模擬
+              Simulator
             </button>
           </div>
           <label class="flex items-center gap-1.5 text-[var(--muted-foreground)] cursor-pointer select-none">
@@ -258,9 +239,9 @@
         <div id="tab-sim" class="tab-panel hidden flex-1 h-[440px] flex flex-col overflow-hidden text-xs">
           <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-[var(--border)] bg-[var(--background)]">
             <div class="flex items-center gap-1.5">
-              <button id="simStepBtn" type="button" class="px-2.5 py-1 rounded btn-primary font-medium hover:opacity-90 cursor-pointer">單步 (Step)</button>
-              <button id="simRunBtn" type="button" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:opacity-80 cursor-pointer">執行 (Run)</button>
-              <button id="simResetBtn" type="button" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:opacity-80 cursor-pointer">重置</button>
+              <button id="simStepBtn" type="button" class="px-2.5 py-1 rounded btn-primary font-medium hover:opacity-90 cursor-pointer">Step</button>
+              <button id="simRunBtn" type="button" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:opacity-80 cursor-pointer">Run</button>
+              <button id="simResetBtn" type="button" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:opacity-80 cursor-pointer">Reset</button>
             </div>
             <div class="flex items-center gap-3 mono text-[var(--muted-foreground)]">
               <span id="simPC">PC: 0x00000000</span>
@@ -268,13 +249,12 @@
             </div>
           </div>
           <div id="simLastInst" class="px-3 py-1.5 border-b border-[var(--border)] mono text-[var(--muted-foreground)] truncate">
-            尚未開始（點擊「單步」執行第一條指令）
+            -
           </div>
           <div class="flex-1 overflow-y-auto p-3 space-y-3">
             <div>
               <div class="flex items-center justify-between mb-1.5">
-                <span class="font-semibold text-[var(--foreground)]">暫存器 x0 – x31</span>
-                <span class="text-[var(--muted-foreground)]">高亮表示剛更新</span>
+                <span class="font-semibold text-[var(--foreground)]">Registers x0 – x31</span>
               </div>
               <div id="simRegs" class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 mono"></div>
             </div>
@@ -1253,7 +1233,7 @@ nop`,
       try {
         await navigator.clipboard.writeText(latestPlainSV);
         const orig = copyBtn.textContent;
-        copyBtn.textContent = '已複製！';
+        copyBtn.textContent = 'Copied!';
         setTimeout(() => copyBtn.textContent = orig, 1500);
       } catch {
         const range = document.createRange();
@@ -1433,13 +1413,16 @@ nop`,
     });
 
     const themeToggle = document.getElementById('themeToggle');
+    const ICON_SUN = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>';
+    const ICON_MOON = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>';
     function applyTheme(t) {
       document.documentElement.setAttribute('data-theme', t);
-      themeToggle.textContent = t === 'light' ? '深色模式' : '淺色模式';
+      themeToggle.innerHTML = t === 'light' ? ICON_MOON : ICON_SUN;
+      themeToggle.title = t === 'light' ? 'Switch to dark mode' : 'Switch to light mode';
       try { localStorage.setItem('asm2rom-theme', t); } catch {}
     }
     const savedTheme = (() => { try { return localStorage.getItem('asm2rom-theme'); } catch { return null; } })();
-    const initialTheme = savedTheme || (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    const initialTheme = savedTheme || 'light';
     applyTheme(initialTheme);
     themeToggle.addEventListener('click', () => {
       const cur = document.documentElement.getAttribute('data-theme');
@@ -1532,7 +1515,7 @@ nop`,
         clearInterval(sim.timer);
         sim.timer = null;
       }
-      simRunBtn.textContent = '執行 (Run)';
+      simRunBtn.textContent = 'Run';
     }
 
     function simReset() {
@@ -1543,7 +1526,7 @@ nop`,
       sim.steps = 0;
       sim.lastReg = -1;
       sim.halted = false;
-      simLastInstEl.textContent = '尚未開始（點擊「單步」執行第一條指令）';
+      simLastInstEl.textContent = '-';
       renderSim();
     }
 
@@ -1671,7 +1654,7 @@ nop`,
       sim.regs[0] = 0;
       sim.pc = nextPc;
       sim.steps += 1;
-      simLastInstEl.textContent = `剛執行 [0x${hex32(curPc)}]: ${row.asm}`;
+      simLastInstEl.textContent = `[0x${hex32(curPc)}] ${row.asm}`;
       renderSim();
       return true;
     }
@@ -1684,7 +1667,7 @@ nop`,
         return;
       }
       if (sim.halted) simReset();
-      simRunBtn.textContent = '暫停 (Pause)';
+      simRunBtn.textContent = 'Pause';
       let guard = 0;
       sim.timer = setInterval(() => {
         guard++;
