@@ -108,6 +108,11 @@
       font-weight: 700;
       background: rgba(220, 38, 38, 0.12);
     }
+    .gutter-sim {
+      color: var(--success, #16a34a);
+      font-weight: 700;
+      background: rgba(22, 163, 74, 0.16);
+    }
   </style>
 </head>
 <body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
@@ -205,6 +210,9 @@
             <button data-tab="isa" class="tab-btn px-2.5 py-1 rounded font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">
               指令用法 (依 Type)
             </button>
+            <button data-tab="sim" class="tab-btn px-2.5 py-1 rounded font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">
+              單步模擬
+            </button>
           </div>
           <label class="flex items-center gap-1.5 text-[var(--muted-foreground)] cursor-pointer select-none">
             <input id="includeComments" type="checkbox" checked class="accent-[var(--primary)]" />
@@ -244,6 +252,42 @@
             <button data-type="Pseudo" class="isa-filter px-2 py-1 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">偽指令</button>
           </div>
           <div id="isaList" class="flex-1 overflow-y-auto p-3 space-y-4"></div>
+        </div>
+
+        <!-- Tab: Single-Step Simulator -->
+        <div id="tab-sim" class="tab-panel hidden flex-1 h-[440px] flex flex-col overflow-hidden text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-[var(--border)] bg-[var(--background)]">
+            <div class="flex items-center gap-1.5">
+              <button id="simStepBtn" type="button" class="px-2.5 py-1 rounded btn-primary font-medium hover:opacity-90 cursor-pointer">單步 (Step)</button>
+              <button id="simRunBtn" type="button" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:opacity-80 cursor-pointer">執行 (Run)</button>
+              <button id="simResetBtn" type="button" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:opacity-80 cursor-pointer">重置</button>
+            </div>
+            <div class="flex items-center gap-3 mono text-[var(--muted-foreground)]">
+              <span id="simPC">PC: 0x00000000</span>
+              <span id="simSteps">Step: 0</span>
+            </div>
+          </div>
+          <div id="simLastInst" class="px-3 py-1.5 border-b border-[var(--border)] mono text-[var(--muted-foreground)] truncate">
+            尚未開始（點擊「單步」執行第一條指令）
+          </div>
+          <div class="flex-1 overflow-y-auto p-3 space-y-3">
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <span class="font-semibold text-[var(--foreground)]">暫存器 x0 – x31</span>
+                <span class="text-[var(--muted-foreground)]">高亮表示剛更新</span>
+              </div>
+              <div id="simRegs" class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 mono"></div>
+            </div>
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <span class="font-semibold text-[var(--foreground)]">Data Memory (RAM)</span>
+                <span id="simMemCount" class="text-[var(--muted-foreground)] mono">0 words</span>
+              </div>
+              <div id="simMem" class="rounded border border-[var(--border)] p-2 bg-[var(--background)] mono text-[var(--muted-foreground)]">
+                尚無寫入資料
+              </div>
+            </div>
+          </div>
         </div>
       </section>
     </div>
@@ -693,6 +737,7 @@ nop`,
 
           encoded.push({
             pc: curPc,
+            lineNo,
             word: word >>> 0,
             type,
             asm: orig,
@@ -852,6 +897,8 @@ nop`,
     let vimVisualAnchor = 0;
     let undoStack = [];
     let lastErrorLines = new Set();
+    let latestEncoded = [];
+    let simActiveLine = null;
 
     function getCursorLineCol() {
       const val = asmInput.value;
@@ -869,9 +916,10 @@ nop`,
 
       let html = '';
       for (let i = 1; i <= lines.length; i++) {
-        const cls = lastErrorLines.has(i)
-          ? 'gutter-line gutter-err'
-          : (i === line ? 'gutter-line gutter-active' : 'gutter-line');
+        let cls = 'gutter-line';
+        if (lastErrorLines.has(i)) cls += ' gutter-err';
+        else if (simActiveLine === i) cls += ' gutter-sim';
+        else if (i === line) cls += ' gutter-active';
         html += `<div class="${cls}">${i}</div>`;
       }
       lineGutter.innerHTML = html;
@@ -889,6 +937,7 @@ nop`,
       syncScroll();
 
       const { encoded, errors } = assemble(asmInput.value);
+      latestEncoded = encoded;
       latestPlainSV = generateSV(encoded, includeComments.checked);
       svOutput.innerHTML = highlightSV(latestPlainSV);
 
@@ -1397,9 +1446,261 @@ nop`,
       applyTheme(cur === 'light' ? 'dark' : 'light');
     });
 
+    // Single-Step RV32I Simulator
+    const simStepBtn = document.getElementById('simStepBtn');
+    const simRunBtn = document.getElementById('simRunBtn');
+    const simResetBtn = document.getElementById('simResetBtn');
+    const simPCEl = document.getElementById('simPC');
+    const simStepsEl = document.getElementById('simSteps');
+    const simLastInstEl = document.getElementById('simLastInst');
+    const simRegsEl = document.getElementById('simRegs');
+    const simMemEl = document.getElementById('simMem');
+    const simMemCountEl = document.getElementById('simMemCount');
+
+    const REG_ABI_NAMES = [
+      'zero','ra','sp','gp','tp','t0','t1','t2',
+      's0','s1','a0','a1','a2','a3','a4','a5',
+      'a6','a7','s2','s3','s4','s5','s6','s7',
+      's8','s9','s10','s11','t3','t4','t5','t6'
+    ];
+
+    const sim = {
+      pc: 0,
+      regs: new Int32Array(32),
+      mem: new Map(), // byte-addressed Map<uint32, uint8>
+      steps: 0,
+      lastReg: -1,
+      halted: false,
+      timer: null
+    };
+
+    function sext(val, bits) {
+      const shift = 32 - bits;
+      return (val << shift) >> shift;
+    }
+
+    function readMemByte(addr) {
+      return sim.mem.get(addr >>> 0) || 0;
+    }
+
+    function writeMemByte(addr, val) {
+      sim.mem.set(addr >>> 0, val & 0xff);
+    }
+
+    function renderSim() {
+      simPCEl.textContent = `PC: 0x${hex32(sim.pc)}`;
+      simStepsEl.textContent = `Step: ${sim.steps}`;
+
+      const curInst = latestEncoded.find(r => r.pc === (sim.pc >>> 0));
+      simActiveLine = curInst ? curInst.lineNo : null;
+      updateGutterAndCursor();
+
+      let regHtml = '';
+      for (let i = 0; i < 32; i++) {
+        const uval = sim.regs[i] >>> 0;
+        const isChanged = i === sim.lastReg && i !== 0;
+        const borderCls = isChanged
+          ? 'border-[var(--primary)] bg-[var(--background)]'
+          : 'border-[var(--border)] bg-[var(--background)]';
+        regHtml += `
+          <div class="px-2 py-1 rounded border ${borderCls} flex items-center justify-between gap-1" title="Signed: ${sim.regs[i]} | Unsigned: ${uval}">
+            <span class="text-[var(--muted-foreground)]">x${i}<span class="opacity-70">(${REG_ABI_NAMES[i]})</span></span>
+            <span class="${isChanged ? 'tok-num font-bold' : (uval !== 0 ? 'text-[var(--foreground)]' : 'text-[var(--muted-foreground)]')}">0x${hex32(uval)}</span>
+          </div>
+        `;
+      }
+      simRegsEl.innerHTML = regHtml;
+
+      // Group written bytes into 4-byte aligned words for display
+      const wordAddrs = new Set();
+      for (const a of sim.mem.keys()) wordAddrs.add((a & ~3) >>> 0);
+      const sortedWords = Array.from(wordAddrs).sort((a, b) => a - b);
+      simMemCountEl.textContent = `${sortedWords.length} words`;
+      if (sortedWords.length === 0) {
+        simMemEl.textContent = '尚無寫入資料';
+      } else {
+        simMemEl.innerHTML = sortedWords.map(wa => {
+          const b0 = readMemByte(wa), b1 = readMemByte(wa + 1), b2 = readMemByte(wa + 2), b3 = readMemByte(wa + 3);
+          const w = ((b3 << 24) | (b2 << 16) | (b1 << 8) | b0) >>> 0;
+          return `<div>0x${hex32(wa)} : <span class="tok-num">0x${hex32(w)}</span> (${w | 0})</div>`;
+        }).join('');
+      }
+    }
+
+    function simStopRun() {
+      if (sim.timer) {
+        clearInterval(sim.timer);
+        sim.timer = null;
+      }
+      simRunBtn.textContent = '執行 (Run)';
+    }
+
+    function simReset() {
+      simStopRun();
+      sim.pc = 0;
+      sim.regs.fill(0);
+      sim.mem.clear();
+      sim.steps = 0;
+      sim.lastReg = -1;
+      sim.halted = false;
+      simLastInstEl.textContent = '尚未開始（點擊「單步」執行第一條指令）';
+      renderSim();
+    }
+
+    function simStep() {
+      if (sim.halted) return false;
+      const curPc = sim.pc >>> 0;
+      const row = latestEncoded.find(r => r.pc === curPc);
+      if (!row) {
+        sim.halted = true;
+        sim.lastReg = -1;
+        simLastInstEl.textContent = `已到達程式結尾 (PC=0x${hex32(curPc)}，預設 NOP)`;
+        simStopRun();
+        renderSim();
+        return false;
+      }
+
+      const w = row.word >>> 0;
+      const opcode = w & 0x7f;
+      const rd = (w >>> 7) & 0x1f;
+      const funct3 = (w >>> 12) & 0x7;
+      const rs1 = (w >>> 15) & 0x1f;
+      const rs2 = (w >>> 20) & 0x1f;
+      const funct7 = (w >>> 25) & 0x7f;
+
+      const v1 = sim.regs[rs1] | 0;
+      const v2 = sim.regs[rs2] | 0;
+      const u1 = v1 >>> 0;
+      const u2 = v2 >>> 0;
+
+      let nextPc = (curPc + 4) >>> 0;
+      let writeRd = -1;
+      let writeVal = 0;
+
+      if (opcode === 0b0110011) {
+        // R-type
+        writeRd = rd;
+        if (funct3 === 0b000) writeVal = (funct7 === 0b0100000) ? (v1 - v2) : (v1 + v2);
+        else if (funct3 === 0b001) writeVal = v1 << (v2 & 0x1f);
+        else if (funct3 === 0b010) writeVal = (v1 < v2) ? 1 : 0;
+        else if (funct3 === 0b011) writeVal = (u1 < u2) ? 1 : 0;
+        else if (funct3 === 0b100) writeVal = v1 ^ v2;
+        else if (funct3 === 0b101) writeVal = (funct7 === 0b0100000) ? (v1 >> (v2 & 0x1f)) : (u1 >>> (v2 & 0x1f));
+        else if (funct3 === 0b110) writeVal = v1 | v2;
+        else if (funct3 === 0b111) writeVal = v1 & v2;
+      } else if (opcode === 0b0010011) {
+        // I-type ALU
+        const imm = sext(w >>> 20, 12);
+        const shamt = (w >>> 20) & 0x1f;
+        writeRd = rd;
+        if (funct3 === 0b000) writeVal = v1 + imm;
+        else if (funct3 === 0b010) writeVal = (v1 < imm) ? 1 : 0;
+        else if (funct3 === 0b011) writeVal = (u1 < (imm >>> 0)) ? 1 : 0;
+        else if (funct3 === 0b100) writeVal = v1 ^ imm;
+        else if (funct3 === 0b110) writeVal = v1 | imm;
+        else if (funct3 === 0b111) writeVal = v1 & imm;
+        else if (funct3 === 0b001) writeVal = v1 << shamt;
+        else if (funct3 === 0b101) writeVal = (funct7 === 0b0100000) ? (v1 >> shamt) : (u1 >>> shamt);
+      } else if (opcode === 0b0000011) {
+        // Load
+        const imm = sext(w >>> 20, 12);
+        const addr = (v1 + imm) >>> 0;
+        writeRd = rd;
+        if (funct3 === 0b000) writeVal = sext(readMemByte(addr), 8);
+        else if (funct3 === 0b001) writeVal = sext(readMemByte(addr) | (readMemByte(addr + 1) << 8), 16);
+        else if (funct3 === 0b010) writeVal = readMemByte(addr) | (readMemByte(addr + 1) << 8) | (readMemByte(addr + 2) << 16) | (readMemByte(addr + 3) << 24);
+        else if (funct3 === 0b100) writeVal = readMemByte(addr);
+        else if (funct3 === 0b101) writeVal = readMemByte(addr) | (readMemByte(addr + 1) << 8);
+      } else if (opcode === 0b0100011) {
+        // Store
+        const imm = sext(((w >>> 25) << 5) | ((w >>> 7) & 0x1f), 12);
+        const addr = (v1 + imm) >>> 0;
+        writeMemByte(addr, v2);
+        if (funct3 === 0b001 || funct3 === 0b010) writeMemByte(addr + 1, v2 >>> 8);
+        if (funct3 === 0b010) {
+          writeMemByte(addr + 2, v2 >>> 16);
+          writeMemByte(addr + 3, v2 >>> 24);
+        }
+      } else if (opcode === 0b1100011) {
+        // Branch
+        const b12 = (w >>> 31) & 1;
+        const b11 = (w >>> 7) & 1;
+        const b10_5 = (w >>> 25) & 0x3f;
+        const b4_1 = (w >>> 8) & 0xf;
+        const imm = sext((b12 << 12) | (b11 << 11) | (b10_5 << 5) | (b4_1 << 1), 13);
+        let take = false;
+        if (funct3 === 0b000) take = (v1 === v2);
+        else if (funct3 === 0b001) take = (v1 !== v2);
+        else if (funct3 === 0b100) take = (v1 < v2);
+        else if (funct3 === 0b101) take = (v1 >= v2);
+        else if (funct3 === 0b110) take = (u1 < u2);
+        else if (funct3 === 0b111) take = (u1 >= u2);
+        if (take) nextPc = (curPc + imm) >>> 0;
+      } else if (opcode === 0b1101111) {
+        // JAL
+        const b20 = (w >>> 31) & 1;
+        const b19_12 = (w >>> 12) & 0xff;
+        const b11 = (w >>> 20) & 1;
+        const b10_1 = (w >>> 21) & 0x3ff;
+        const imm = sext((b20 << 20) | (b19_12 << 12) | (b11 << 11) | (b10_1 << 1), 21);
+        writeRd = rd;
+        writeVal = (curPc + 4) | 0;
+        nextPc = (curPc + imm) >>> 0;
+      } else if (opcode === 0b1100111) {
+        // JALR
+        const imm = sext(w >>> 20, 12);
+        writeRd = rd;
+        writeVal = (curPc + 4) | 0;
+        nextPc = ((v1 + imm) & ~1) >>> 0;
+      } else if (opcode === 0b0110111) {
+        // LUI
+        writeRd = rd;
+        writeVal = (w & 0xfffff000) | 0;
+      } else if (opcode === 0b0010111) {
+        // AUIPC
+        writeRd = rd;
+        writeVal = (curPc + (w & 0xfffff000)) | 0;
+      }
+
+      if (writeRd > 0) {
+        sim.regs[writeRd] = writeVal | 0;
+        sim.lastReg = writeRd;
+      } else {
+        sim.lastReg = -1;
+      }
+      sim.regs[0] = 0;
+      sim.pc = nextPc;
+      sim.steps += 1;
+      simLastInstEl.textContent = `剛執行 [0x${hex32(curPc)}]: ${row.asm}`;
+      renderSim();
+      return true;
+    }
+
+    simStepBtn.addEventListener('click', simStep);
+    simResetBtn.addEventListener('click', simReset);
+    simRunBtn.addEventListener('click', () => {
+      if (sim.timer) {
+        simStopRun();
+        return;
+      }
+      if (sim.halted) simReset();
+      simRunBtn.textContent = '暫停 (Pause)';
+      let guard = 0;
+      sim.timer = setInterval(() => {
+        guard++;
+        if (!simStep() || guard >= 500) {
+          if (guard >= 500) {
+            simStopRun();
+            simLastInstEl.textContent += '（已達單次連跑上限 500 步）';
+          }
+        }
+      }, 150);
+    });
+
     asmInput.value = PRESETS.full;
     renderISA('ALL');
     render();
+    simReset();
   </script>
 </body>
 </html>
