@@ -1890,14 +1890,25 @@ nop`,
       return `saved_${i}`;
     }
 
+    function updateSavedSelectionUI(selectKey) {
+      if (selectKey) presetSelect.value = selectKey;
+      delTemplateBtn.classList.toggle('hidden', !presetSelect.value.startsWith('tpl:'));
+      savedBar.querySelectorAll('[data-tpl]').forEach(chip => {
+        const active = presetSelect.value === `tpl:${chip.dataset.tpl}`;
+        chip.className = `mono px-2 py-0.5 rounded border cursor-pointer select-none transition ${active ? 'btn-primary border-transparent' : 'border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:opacity-80'}`;
+      });
+    }
+
     function selectTemplateByName(name) {
       const map = loadTemplates();
       if (!(name in map)) return;
-      asmInput.value = map[name];
-      saveDraft();
-      render();
-      simReset();
-      renderSavedOptions(`tpl:${name}`);
+      if (presetSelect.value !== `tpl:${name}`) {
+        asmInput.value = map[name];
+        saveDraft();
+        render();
+        simReset();
+      }
+      updateSavedSelectionUI(`tpl:${name}`);
     }
 
     function renameTemplate(oldName, newName) {
@@ -1933,11 +1944,13 @@ nop`,
       for (const name of names) {
         const active = presetSelect.value === `tpl:${name}`;
         const chip = document.createElement('span');
+        chip.dataset.tpl = name;
         chip.className = `mono px-2 py-0.5 rounded border cursor-pointer select-none transition ${active ? 'btn-primary border-transparent' : 'border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:opacity-80'}`;
         chip.textContent = name;
         chip.title = 'Click to load · Double-click to rename';
         chip.addEventListener('click', () => selectTemplateByName(name));
         chip.addEventListener('dblclick', (e) => {
+          e.preventDefault();
           e.stopPropagation();
           const inp = document.createElement('input');
           inp.type = 'text';
