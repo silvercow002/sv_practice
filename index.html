@@ -141,7 +141,6 @@
       <section class="flex flex-col rounded-lg border border-[var(--border)] bg-[var(--card)] overflow-hidden">
         <div class="flex items-center justify-between px-3 py-2 border-b border-[var(--border)] text-xs">
           <span class="font-medium text-[var(--foreground)]">RISC-V Assembly</span>
-          <span class="text-[var(--muted-foreground)]">支援 Label、x0-x31 / ABI 名稱、逗號或空格分隔</span>
         </div>
         <div class="flex w-full h-[406px] overflow-hidden">
           <div id="lineGutter" class="gutter-col w-11 shrink-0 overflow-hidden border-r border-[var(--border)] bg-[var(--background)] text-right"></div>
@@ -158,7 +157,7 @@
         <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 border-t border-[var(--border)] bg-[var(--background)] text-xs">
           <div class="flex items-center gap-2">
             <div class="inline-flex rounded border border-[var(--border)] overflow-hidden">
-              <button type="button" data-keymap="default" class="keymap-btn px-2 py-0.5 font-medium btn-primary cursor-pointer">標準</button>
+              <button type="button" data-keymap="default" class="keymap-btn px-2 py-0.5 font-medium btn-primary cursor-pointer">Default</button>
               <button type="button" data-keymap="vim" class="keymap-btn px-2 py-0.5 font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer border-l border-[var(--border)]">Vim</button>
               <button type="button" data-keymap="emacs" class="keymap-btn px-2 py-0.5 font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer border-l border-[var(--border)]">Emacs</button>
             </div>
@@ -219,7 +218,7 @@
 
         <div id="tab-isa" class="tab-panel hidden flex-1 h-[440px] flex flex-col overflow-hidden text-xs">
           <div id="isaFilters" class="flex items-center gap-1.5 px-3 py-2 border-b border-[var(--border)] overflow-x-auto whitespace-nowrap">
-            <button data-type="ALL" class="isa-filter px-2 py-1 rounded btn-primary font-medium cursor-pointer">全部</button>
+            <button data-type="ALL" class="isa-filter px-2 py-1 rounded btn-primary font-medium cursor-pointer">All</button>
             <button data-type="R" class="isa-filter px-2 py-1 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">R-Type</button>
             <button data-type="I-ALU" class="isa-filter px-2 py-1 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">I-ALU</button>
             <button data-type="Load" class="isa-filter px-2 py-1 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">Load</button>
@@ -227,7 +226,7 @@
             <button data-type="B" class="isa-filter px-2 py-1 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">B-Type</button>
             <button data-type="J" class="isa-filter px-2 py-1 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">J / JALR</button>
             <button data-type="U" class="isa-filter px-2 py-1 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">U-Type</button>
-            <button data-type="Pseudo" class="isa-filter px-2 py-1 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">偽指令</button>
+            <button data-type="Pseudo" class="isa-filter px-2 py-1 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">Pseudo</button>
           </div>
           <div id="isaList" class="flex-1 overflow-y-auto p-3 space-y-4"></div>
         </div>
@@ -964,7 +963,7 @@ nop`,
       if (currentKeymap === 'vim') {
         vimBadge.classList.remove('hidden');
         vimBadge.textContent = `-- ${mode} --`;
-        keymapHint.textContent = mode === 'NORMAL' ? 'h/j/k/l i/a/o dd/yy/p u' : (mode === 'VISUAL' ? '移動選取 d/y Esc' : 'Esc 返回 NORMAL');
+        keymapHint.textContent = mode === 'NORMAL' ? 'h/j/k/l i/a/o dd/yy/p u' : (mode === 'VISUAL' ? 'Move select d/y Esc' : 'Esc -> NORMAL');
       } else if (currentKeymap === 'emacs') {
         vimBadge.classList.add('hidden');
         keymapHint.textContent = 'C-a/e C-f/b C-n/p C-d C-k/y';
@@ -1130,7 +1129,7 @@ nop`,
           const yEnd = lEnd < val.length ? lEnd + 1 : lEnd;
           vimYank = val.slice(lStart, yEnd);
           if (!vimYank.endsWith('\n')) vimYank += '\n';
-          keymapHint.textContent = '已複製整行';
+          keymapHint.textContent = 'Yanked line';
           return;
         } else {
           vimPending = '';
