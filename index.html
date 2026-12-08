@@ -110,9 +110,6 @@
             RV32I
           </span>
         </div>
-        <p class="text-xs text-[var(--muted-foreground)] mt-1">
-          將 RISC-V 組合語言即時編譯為 SystemVerilog <span class="mono">Program_Rom.sv</span>
-        </p>
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
@@ -189,7 +186,7 @@
               Breakdown
             </button>
             <button data-tab="isa" class="tab-btn px-2.5 py-1 rounded font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">
-              ISA Guide
+              Cheatsheet
             </button>
             <button data-tab="sim" class="tab-btn px-2.5 py-1 rounded font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">
               Simulator
@@ -201,8 +198,11 @@
           </label>
         </div>
 
-        <div id="tab-sv" class="tab-panel flex-1">
-          <pre id="svOutput" class="w-full h-[440px] p-3 m-0 overflow-auto mono text-xs leading-6 text-[var(--foreground)] select-all"></pre>
+        <div id="tab-sv" class="tab-panel flex-1 relative">
+          <pre id="svOutput" title="Click to copy" class="w-full h-[440px] p-3 m-0 overflow-auto mono text-xs leading-6 text-[var(--foreground)] cursor-pointer"></pre>
+          <div id="copyToast" class="pointer-events-none opacity-0 transition-opacity duration-300 absolute top-3 right-3 px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--card)]/90 text-[var(--muted-foreground)] text-xs mono shadow-sm">
+            Copied!
+          </div>
         </div>
 
         <div id="tab-table" class="tab-panel hidden flex-1 h-[440px] overflow-auto">
@@ -1229,17 +1229,39 @@ nop`,
     asmInput.addEventListener('focus', updateGutterAndCursor);
     includeComments.addEventListener('change', render);
 
-    copyBtn.addEventListener('click', async () => {
+    const copyToast = document.getElementById('copyToast');
+    let copyToastTimer = null;
+    function showCopyToast() {
+      copyToast.classList.remove('opacity-0');
+      copyToast.classList.add('opacity-100');
+      if (copyToastTimer) clearTimeout(copyToastTimer);
+      copyToastTimer = setTimeout(() => {
+        copyToast.classList.remove('opacity-100');
+        copyToast.classList.add('opacity-0');
+      }, 1200);
+    }
+
+    async function copySVText() {
       try {
         await navigator.clipboard.writeText(latestPlainSV);
-        const orig = copyBtn.textContent;
-        copyBtn.textContent = 'Copied!';
-        setTimeout(() => copyBtn.textContent = orig, 1500);
+        showCopyToast();
+        return true;
       } catch {
         const range = document.createRange();
         range.selectNodeContents(svOutput);
         window.getSelection().removeAllRanges();
         window.getSelection().addRange(range);
+        return false;
+      }
+    }
+
+    svOutput.addEventListener('click', copySVText);
+
+    copyBtn.addEventListener('click', async () => {
+      if (await copySVText()) {
+        const orig = copyBtn.textContent;
+        copyBtn.textContent = 'Copied!';
+        setTimeout(() => copyBtn.textContent = orig, 1500);
       }
     });
 
@@ -1537,7 +1559,7 @@ nop`,
       if (!row) {
         sim.halted = true;
         sim.lastReg = -1;
-        simLastInstEl.textContent = `已到達程式結尾 (PC=0x${hex32(curPc)}，預設 NOP)`;
+        simLastInstEl.textContent = `End of program (PC=0x${hex32(curPc)}, NOP)`;
         simStopRun();
         renderSim();
         return false;
@@ -1674,7 +1696,7 @@ nop`,
         if (!simStep() || guard >= 500) {
           if (guard >= 500) {
             simStopRun();
-            simLastInstEl.textContent += '（已達單次連跑上限 500 步）';
+            simLastInstEl.textContent += ' (Step limit 500 reached)';
           }
         }
       }, 150);
