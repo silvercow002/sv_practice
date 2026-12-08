@@ -236,6 +236,7 @@
         <div id="tab-sim" class="tab-panel hidden flex-1 h-[440px] flex flex-col overflow-hidden text-xs">
           <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-[var(--border)] bg-[var(--background)]">
             <div class="flex items-center gap-1.5">
+              <button id="simBackBtn" type="button" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:opacity-80 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed" disabled>Back</button>
               <button id="simStepBtn" type="button" class="px-2.5 py-1 rounded btn-primary font-medium hover:opacity-90 cursor-pointer">Step</button>
               <button id="simRunBtn" type="button" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:opacity-80 cursor-pointer">Run</button>
               <button id="simResetBtn" type="button" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:opacity-80 cursor-pointer">Reset</button>
@@ -1440,6 +1441,7 @@ nop`,
     });
 
     // Single-Step RV32I Simulator
+    const simBackBtn = document.getElementById('simBackBtn');
     const simStepBtn = document.getElementById('simStepBtn');
     const simRunBtn = document.getElementById('simRunBtn');
     const simResetBtn = document.getElementById('simResetBtn');
@@ -1464,7 +1466,8 @@ nop`,
       steps: 0,
       lastReg: -1,
       halted: false,
-      timer: null
+      timer: null,
+      history: []
     };
 
     function sext(val, bits) {
@@ -1483,6 +1486,7 @@ nop`,
     function renderSim() {
       simPCEl.textContent = `PC: 0x${hex32(sim.pc)}`;
       simStepsEl.textContent = `Step: ${sim.steps}`;
+      simBackBtn.disabled = sim.history.length === 0;
 
       const curInst = latestEncoded.find(r => r.pc === (sim.pc >>> 0));
       simActiveLine = curInst ? curInst.lineNo : null;
@@ -1536,7 +1540,22 @@ nop`,
       sim.steps = 0;
       sim.lastReg = -1;
       sim.halted = false;
+      sim.history = [];
       simLastInstEl.textContent = '-';
+      renderSim();
+    }
+
+    function simBack() {
+      simStopRun();
+      if (sim.history.length === 0) return;
+      const prev = sim.history.pop();
+      sim.pc = prev.pc;
+      sim.regs.set(prev.regs);
+      sim.mem = new Map(prev.mem);
+      sim.steps = prev.steps;
+      sim.lastReg = prev.lastReg;
+      sim.halted = prev.halted;
+      simLastInstEl.textContent = prev.lastInst;
       renderSim();
     }
 
@@ -1545,6 +1564,16 @@ nop`,
       const curPc = sim.pc >>> 0;
       const row = latestEncoded.find(r => r.pc === curPc);
       if (!row) {
+        sim.history.push({
+          pc: sim.pc,
+          regs: new Int32Array(sim.regs),
+          mem: new Map(sim.mem),
+          steps: sim.steps,
+          lastReg: sim.lastReg,
+          halted: sim.halted,
+          lastInst: simLastInstEl.textContent
+        });
+        if (sim.history.length > 1000) sim.history.shift();
         sim.halted = true;
         sim.lastReg = -1;
         simLastInstEl.textContent = `End of program (PC=0x${hex32(curPc)}, NOP)`;
@@ -1552,6 +1581,17 @@ nop`,
         renderSim();
         return false;
       }
+
+      sim.history.push({
+        pc: sim.pc,
+        regs: new Int32Array(sim.regs),
+        mem: new Map(sim.mem),
+        steps: sim.steps,
+        lastReg: sim.lastReg,
+        halted: sim.halted,
+        lastInst: simLastInstEl.textContent
+      });
+      if (sim.history.length > 1000) sim.history.shift();
 
       const w = row.word >>> 0;
       const opcode = w & 0x7f;
@@ -1669,6 +1709,7 @@ nop`,
       return true;
     }
 
+    simBackBtn.addEventListener('click', simBack);
     simStepBtn.addEventListener('click', simStep);
     simResetBtn.addEventListener('click', simReset);
     simRunBtn.addEventListener('click', () => {
