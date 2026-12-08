@@ -1582,7 +1582,6 @@ nop`,
       lastReg: -1,
       halted: false,
       timer: null,
-      runGuard: 0,
       history: []
     };
 
@@ -1893,13 +1892,7 @@ nop`,
     function startSimInterval() {
       if (sim.timer) clearInterval(sim.timer);
       sim.timer = setInterval(() => {
-        sim.runGuard++;
-        if (!simStep() || sim.runGuard >= 500) {
-          if (sim.runGuard >= 500) {
-            simStopRun();
-            simLastInstEl.textContent += ' (Step limit 500 reached)';
-          }
-        }
+        simStep();
       }, getSimIntervalMs());
     }
 
@@ -1922,7 +1915,6 @@ nop`,
       }
       if (sim.halted) simReset();
       simRunBtn.textContent = 'Pause';
-      sim.runGuard = 0;
       startSimInterval();
     });
 
