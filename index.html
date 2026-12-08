@@ -256,11 +256,17 @@
               <div id="simRegs" class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 mono"></div>
             </div>
             <div>
-              <div class="flex items-center justify-between mb-1.5">
-                <span class="font-semibold text-[var(--foreground)]">Data Memory (RAM)</span>
-                <span id="simMemCount" class="text-[var(--muted-foreground)] mono">0 words</span>
+              <div class="flex items-center justify-between mb-1.5 gap-2">
+                <span class="font-semibold text-[var(--foreground)]">Data Memory (4 Banks × 64)</span>
+                <div class="flex items-center gap-2">
+                  <div class="inline-flex rounded border border-[var(--border)] overflow-hidden">
+                    <button type="button" data-memview="written" class="memview-btn px-1.5 py-0.5 btn-primary cursor-pointer">Written</button>
+                    <button type="button" data-memview="all" class="memview-btn px-1.5 py-0.5 text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer border-l border-[var(--border)]">0–63</button>
+                  </div>
+                  <span id="simMemCount" class="text-[var(--muted-foreground)] mono">0 rows</span>
+                </div>
               </div>
-              <div id="simMem" class="rounded border border-[var(--border)] p-2 bg-[var(--background)] mono text-[var(--muted-foreground)]">
+              <div id="simMem" class="rounded border border-[var(--border)] bg-[var(--background)] mono text-[var(--muted-foreground)] overflow-x-auto">
                 No data written
               </div>
             </div>
@@ -1469,7 +1475,10 @@ nop`,
     const sim = {
       pc: 0,
       regs: new Int32Array(32),
-      mem: new Map(), // byte-addressed Map<uint32, uint8>
+      banks: [new Uint8Array(64), new Uint8Array(64), new Uint8Array(64), new Uint8Array(64)],
+      written: [new Uint8Array(64), new Uint8Array(64), new Uint8Array(64), new Uint8Array(64)],
+      lastMemCells: new Set(),
+      memView: 'written', // 'written' | 'all'
       steps: 0,
       lastReg: -1,
       halted: false,
@@ -1483,11 +1492,40 @@ nop`,
     }
 
     function readMemByte(addr) {
-      return sim.mem.get(addr >>> 0) || 0;
+      const a = addr >>> 0;
+      return sim.banks[a & 3][(a >>> 2) & 0x3f];
     }
 
     function writeMemByte(addr, val) {
-      sim.mem.set(addr >>> 0, val & 0xff);
+      const a = addr >>> 0;
+      const b = a & 3;
+      const idx = (a >>> 2) & 0x3f;
+      sim.banks[b][idx] = val & 0xff;
+      sim.written[b][idx] = 1;
+      sim.lastMemCells.add(`${b}:${idx}`);
+    }
+
+    function cloneBanks(arr) {
+      return arr.map(b => new Uint8Array(b));
+    }
+
+    function pushSimSnapshot() {
+      sim.history.push({
+        pc: sim.pc,
+        regs: new Int32Array(sim.regs),
+        banks: cloneBanks(sim.banks),
+        written: cloneBanks(sim.written),
+        lastMemCells: new Set(sim.lastMemCells),
+        steps: sim.steps,
+        lastReg: sim.lastReg,
+        halted: sim.halted,
+        lastInst: simLastInstEl.textContent
+      });
+      if (sim.history.length > 1000) sim.history.shift();
+    }
+
+    function hex8(n) {
+      return (n & 0xff).toString(16).toUpperCase().padStart(2, '0');
     }
 
     function renderSim() {
@@ -1515,21 +1553,60 @@ nop`,
       }
       simRegsEl.innerHTML = regHtml;
 
-      // Group written bytes into 4-byte aligned words for display
-      const wordAddrs = new Set();
-      for (const a of sim.mem.keys()) wordAddrs.add((a & ~3) >>> 0);
-      const sortedWords = Array.from(wordAddrs).sort((a, b) => a - b);
-      simMemCountEl.textContent = `${sortedWords.length} words`;
-      if (sortedWords.length === 0) {
-        simMemEl.textContent = 'No data written';
+      const rows = [];
+      for (let idx = 0; idx < 64; idx++) {
+        const anyWritten = sim.written[0][idx] || sim.written[1][idx] || sim.written[2][idx] || sim.written[3][idx];
+        if (sim.memView === 'written' && !anyWritten) continue;
+        rows.push(idx);
+      }
+
+      simMemCountEl.textContent = `${rows.length} / 64 rows`;
+      if (rows.length === 0) {
+        simMemEl.innerHTML = '<div class="p-2">No data written</div>';
       } else {
-        simMemEl.innerHTML = sortedWords.map(wa => {
-          const b0 = readMemByte(wa), b1 = readMemByte(wa + 1), b2 = readMemByte(wa + 2), b3 = readMemByte(wa + 3);
-          const w = ((b3 << 24) | (b2 << 16) | (b1 << 8) | b0) >>> 0;
-          return `<div>0x${hex32(wa)} : <span class="tok-num">0x${hex32(w)}</span> (${w | 0})</div>`;
+        const bodyRows = rows.map(idx => {
+          const cells = [3, 2, 1, 0].map(b => {
+            const isW = sim.written[b][idx] === 1;
+            const isLast = sim.lastMemCells.has(`${b}:${idx}`);
+            const byteAddr = (idx << 2) | b;
+            const valStr = isW ? hex8(sim.banks[b][idx]) : '--';
+            const cls = isLast
+              ? 'tok-num font-bold'
+              : (isW ? 'text-[var(--foreground)]' : 'text-[var(--muted-foreground)] opacity-50');
+            return `<td class="py-1 px-2 text-center ${cls}" title="addr ${byteAddr} (0x${byteAddr.toString(16).toUpperCase().padStart(2,'0')})">${valStr}</td>`;
+          }).join('');
+          return `<tr class="border-t border-[var(--border)] hover:bg-[var(--card)]"><td class="py-1 px-2 text-[var(--muted-foreground)]">${idx}</td>${cells}</tr>`;
         }).join('');
+
+        simMemEl.innerHTML = `
+          <table class="w-full text-left border-collapse text-xs mono">
+            <thead class="bg-[var(--card)] text-[var(--muted-foreground)]">
+              <tr>
+                <th class="py-1 px-2 w-12">Idx</th>
+                <th class="py-1 px-2 text-center">ram3</th>
+                <th class="py-1 px-2 text-center">ram2</th>
+                <th class="py-1 px-2 text-center">ram1</th>
+                <th class="py-1 px-2 text-center">ram0</th>
+              </tr>
+            </thead>
+            <tbody>${bodyRows}</tbody>
+          </table>
+        `;
       }
     }
+
+    document.querySelectorAll('.memview-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        sim.memView = btn.dataset.memview;
+        document.querySelectorAll('.memview-btn').forEach(b => {
+          b.classList.remove('btn-primary');
+          b.classList.add('text-[var(--muted-foreground)]');
+        });
+        btn.classList.add('btn-primary');
+        btn.classList.remove('text-[var(--muted-foreground)]');
+        renderSim();
+      });
+    });
 
     function simStopRun() {
       if (sim.timer) {
@@ -1543,7 +1620,9 @@ nop`,
       simStopRun();
       sim.pc = 0;
       sim.regs.fill(0);
-      sim.mem.clear();
+      sim.banks.forEach(b => b.fill(0));
+      sim.written.forEach(b => b.fill(0));
+      sim.lastMemCells.clear();
       sim.steps = 0;
       sim.lastReg = -1;
       sim.halted = false;
@@ -1558,7 +1637,9 @@ nop`,
       const prev = sim.history.pop();
       sim.pc = prev.pc;
       sim.regs.set(prev.regs);
-      sim.mem = new Map(prev.mem);
+      sim.banks = cloneBanks(prev.banks);
+      sim.written = cloneBanks(prev.written);
+      sim.lastMemCells = new Set(prev.lastMemCells);
       sim.steps = prev.steps;
       sim.lastReg = prev.lastReg;
       sim.halted = prev.halted;
@@ -1571,16 +1652,8 @@ nop`,
       const curPc = sim.pc >>> 0;
       const row = latestEncoded.find(r => r.pc === curPc);
       if (!row) {
-        sim.history.push({
-          pc: sim.pc,
-          regs: new Int32Array(sim.regs),
-          mem: new Map(sim.mem),
-          steps: sim.steps,
-          lastReg: sim.lastReg,
-          halted: sim.halted,
-          lastInst: simLastInstEl.textContent
-        });
-        if (sim.history.length > 1000) sim.history.shift();
+        pushSimSnapshot();
+        sim.lastMemCells.clear();
         sim.halted = true;
         sim.lastReg = -1;
         simLastInstEl.textContent = `End of program (PC=0x${hex32(curPc)}, NOP)`;
@@ -1589,16 +1662,8 @@ nop`,
         return false;
       }
 
-      sim.history.push({
-        pc: sim.pc,
-        regs: new Int32Array(sim.regs),
-        mem: new Map(sim.mem),
-        steps: sim.steps,
-        lastReg: sim.lastReg,
-        halted: sim.halted,
-        lastInst: simLastInstEl.textContent
-      });
-      if (sim.history.length > 1000) sim.history.shift();
+      pushSimSnapshot();
+      sim.lastMemCells.clear();
 
       const w = row.word >>> 0;
       const opcode = w & 0x7f;
