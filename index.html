@@ -273,6 +273,15 @@
               <button id="simStepBtn" type="button" class="px-2.5 py-1 rounded btn-primary font-medium hover:opacity-90 cursor-pointer">Step</button>
               <button id="simRunBtn" type="button" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:opacity-80 cursor-pointer">Run</button>
               <button id="simResetBtn" type="button" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:opacity-80 cursor-pointer">Reset</button>
+              <select id="simSpeedSelect" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] focus:outline-none cursor-pointer" title="Run speed">
+                <option value="500">0.3x (500ms)</option>
+                <option value="300">0.5x (300ms)</option>
+                <option value="150" selected>1x (150ms)</option>
+                <option value="75">2x (75ms)</option>
+                <option value="30">5x (30ms)</option>
+                <option value="10">15x (10ms)</option>
+                <option value="1">Max (1ms)</option>
+              </select>
             </div>
             <div class="flex items-center gap-3 mono text-[var(--muted-foreground)]">
               <span id="simPC">PC: 0x00000000</span>
@@ -1543,6 +1552,7 @@ nop`,
     const simStepBtn = document.getElementById('simStepBtn');
     const simRunBtn = document.getElementById('simRunBtn');
     const simResetBtn = document.getElementById('simResetBtn');
+    const simSpeedSelect = document.getElementById('simSpeedSelect');
     const simPCEl = document.getElementById('simPC');
     const simStepsEl = document.getElementById('simSteps');
     const simLastInstEl = document.getElementById('simLastInst');
@@ -1567,6 +1577,7 @@ nop`,
       lastReg: -1,
       halted: false,
       timer: null,
+      runGuard: 0,
       history: []
     };
 
@@ -1868,6 +1879,37 @@ nop`,
     simBackBtn.addEventListener('click', simBack);
     simStepBtn.addEventListener('click', simStep);
     simResetBtn.addEventListener('click', simReset);
+    const SIM_SPEED_KEY = 'asm2rom-sim-speed';
+    function getSimIntervalMs() {
+      const val = Number(simSpeedSelect.value);
+      return Number.isFinite(val) && val > 0 ? val : 150;
+    }
+
+    function startSimInterval() {
+      if (sim.timer) clearInterval(sim.timer);
+      sim.timer = setInterval(() => {
+        sim.runGuard++;
+        if (!simStep() || sim.runGuard >= 500) {
+          if (sim.runGuard >= 500) {
+            simStopRun();
+            simLastInstEl.textContent += ' (Step limit 500 reached)';
+          }
+        }
+      }, getSimIntervalMs());
+    }
+
+    try {
+      const savedSpeed = localStorage.getItem(SIM_SPEED_KEY);
+      if (savedSpeed && Array.from(simSpeedSelect.options).some(o => o.value === savedSpeed)) {
+        simSpeedSelect.value = savedSpeed;
+      }
+    } catch {}
+
+    simSpeedSelect.addEventListener('change', () => {
+      try { localStorage.setItem(SIM_SPEED_KEY, simSpeedSelect.value); } catch {}
+      if (sim.timer) startSimInterval();
+    });
+
     simRunBtn.addEventListener('click', () => {
       if (sim.timer) {
         simStopRun();
@@ -1875,16 +1917,8 @@ nop`,
       }
       if (sim.halted) simReset();
       simRunBtn.textContent = 'Pause';
-      let guard = 0;
-      sim.timer = setInterval(() => {
-        guard++;
-        if (!simStep() || guard >= 500) {
-          if (guard >= 500) {
-            simStopRun();
-            simLastInstEl.textContent += ' (Step limit 500 reached)';
-          }
-        }
-      }, 150);
+      sim.runGuard = 0;
+      startSimInterval();
     });
 
     const saveBtn = document.getElementById('saveBtn');
