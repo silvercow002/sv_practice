@@ -192,7 +192,7 @@
           </div>
           <div class="flex items-center gap-3 mono text-[var(--muted-foreground)]">
             <span id="cursorPos">Ln 1, Col 1</span>
-            <span id="totalLines">1 行</span>
+            <span id="totalLines">1 line</span>
           </div>
         </div>
         <div id="errorBox" class="hidden border-t border-[var(--border)] px-3 py-2 bg-[var(--background)] text-xs text-[var(--error)] space-y-1 max-h-36 overflow-y-auto mono"></div>
@@ -912,7 +912,7 @@ nop`,
       const lines = asmInput.value.split('\n');
       const { line, col } = getCursorLineCol();
       cursorPosEl.textContent = `Ln ${line}, Col ${col}`;
-      totalLinesEl.textContent = `${lines.length} 行`;
+      totalLinesEl.textContent = `${lines.length} ${lines.length === 1 ? 'line' : 'lines'}`;
 
       let html = '';
       for (let i = 1; i <= lines.length; i++) {
