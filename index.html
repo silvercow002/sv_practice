@@ -113,12 +113,6 @@
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
-        <select id="presetSelect" class="text-xs px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] focus:outline-none">
-          <option value="full">範本：完整指令測試</option>
-          <option value="loop">範本：迴圈範例 (含 Label)</option>
-          <option value="lsu">範本：Load / Store 記憶體存取</option>
-          <option value="empty">空白範本</option>
-        </select>
         <button id="downloadBtn" class="text-xs px-3 py-1.5 rounded-md btn-primary font-medium hover:opacity-90 transition cursor-pointer">
           Download
         </button>
@@ -139,8 +133,20 @@
 
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
       <section class="flex flex-col rounded-lg border border-[var(--border)] bg-[var(--card)] overflow-hidden">
-        <div class="flex items-center justify-between px-3 py-2 border-b border-[var(--border)] text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 border-b border-[var(--border)] text-xs">
           <span class="font-medium text-[var(--foreground)]">RISC-V Assembly</span>
+          <div class="flex items-center gap-1.5">
+            <select id="presetSelect" class="text-xs px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] focus:outline-none">
+              <option value="full">範本：完整指令測試</option>
+              <option value="loop">範本：迴圈範例 (含 Label)</option>
+              <option value="lsu">範本：Load / Store 記憶體存取</option>
+              <option value="empty">空白範本</option>
+              <option value="saved">Saved (Local)</option>
+            </select>
+            <button id="saveBtn" type="button" class="text-xs px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:opacity-80 transition cursor-pointer" title="Save to localStorage">
+              Save
+            </button>
+          </div>
         </div>
         <div class="flex w-full h-[406px] overflow-hidden">
           <div id="lineGutter" class="gutter-col w-11 shrink-0 overflow-hidden border-r border-[var(--border)] bg-[var(--background)] text-right"></div>
@@ -1279,11 +1285,6 @@ nop`,
       });
     });
 
-    presetSelect.addEventListener('change', () => {
-      asmInput.value = PRESETS[presetSelect.value] || '';
-      render();
-    });
-
     asmInput.addEventListener('input', render);
     asmInput.addEventListener('scroll', syncScroll);
     asmInput.addEventListener('click', updateGutterAndCursor);
@@ -1855,7 +1856,47 @@ nop`,
       }, 150);
     });
 
-    asmInput.value = PRESETS.full;
+    const saveBtn = document.getElementById('saveBtn');
+    const DRAFT_KEY = 'asm2rom-draft';
+    const SAVED_KEY = 'asm2rom-saved';
+
+    function saveDraft() {
+      try { localStorage.setItem(DRAFT_KEY, asmInput.value); } catch {}
+    }
+
+    asmInput.addEventListener('input', saveDraft);
+
+    saveBtn.addEventListener('click', () => {
+      try {
+        localStorage.setItem(SAVED_KEY, asmInput.value);
+        localStorage.setItem(DRAFT_KEY, asmInput.value);
+        const orig = saveBtn.textContent;
+        saveBtn.textContent = 'Saved!';
+        setTimeout(() => saveBtn.textContent = orig, 1200);
+      } catch {}
+    });
+
+    presetSelect.addEventListener('change', () => {
+      if (presetSelect.value === 'saved') {
+        try {
+          const s = localStorage.getItem(SAVED_KEY);
+          if (s !== null) {
+            asmInput.value = s;
+            saveDraft();
+            render();
+            simReset();
+          }
+        } catch {}
+      } else {
+        asmInput.value = PRESETS[presetSelect.value] || '';
+        saveDraft();
+        render();
+        simReset();
+      }
+    });
+
+    const initialDraft = (() => { try { return localStorage.getItem(DRAFT_KEY); } catch { return null; } })();
+    asmInput.value = initialDraft !== null ? initialDraft : PRESETS.full;
     renderISA('ALL');
     render();
     simReset();
