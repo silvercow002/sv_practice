@@ -261,7 +261,7 @@
                 <span id="simMemCount" class="text-[var(--muted-foreground)] mono">0 words</span>
               </div>
               <div id="simMem" class="rounded border border-[var(--border)] p-2 bg-[var(--background)] mono text-[var(--muted-foreground)]">
-                尚無寫入資料
+                No data written
               </div>
             </div>
           </div>
@@ -1510,7 +1510,7 @@ nop`,
       const sortedWords = Array.from(wordAddrs).sort((a, b) => a - b);
       simMemCountEl.textContent = `${sortedWords.length} words`;
       if (sortedWords.length === 0) {
-        simMemEl.textContent = '尚無寫入資料';
+        simMemEl.textContent = 'No data written';
       } else {
         simMemEl.innerHTML = sortedWords.map(wa => {
           const b0 = readMemByte(wa), b1 = readMemByte(wa + 1), b2 = readMemByte(wa + 2), b3 = readMemByte(wa + 3);
