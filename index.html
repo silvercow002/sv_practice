@@ -130,14 +130,14 @@
           <div class="flex items-center gap-1.5">
             <select id="presetSelect" class="text-xs px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] focus:outline-none">
               <optgroup label="Built-in">
-                <option value="full">範本：完整指令測試</option>
-                <option value="loop">範本：迴圈範例 (含 Label)</option>
-                <option value="lsu">範本：Load / Store 記憶體存取</option>
-                <option value="empty">空白範本</option>
+                <option value="full">指令測試</option>
+                <option value="loop">迴圈</option>
+                <option value="lsu">load/store</option>
+                <option value="empty">空白</option>
               </optgroup>
-              <optgroup id="savedGroup" label="Saved (Local)"></optgroup>
+              <optgroup id="savedGroup" label="Saved"></optgroup>
             </select>
-            <button id="saveBtn" type="button" class="text-xs px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:opacity-80 transition cursor-pointer" title="Save as template in localStorage">
+            <button id="saveBtn" type="button" class="text-xs px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:opacity-80 transition cursor-pointer" title="Save to localStorage">
               Save
             </button>
             <button id="delTemplateBtn" type="button" class="hidden text-xs px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--error)] hover:opacity-80 transition cursor-pointer" title="Delete selected saved template">
@@ -145,6 +145,7 @@
             </button>
           </div>
         </div>
+        <div id="savedBar" class="hidden flex flex-wrap items-center gap-1.5 px-3 py-1.5 border-b border-[var(--border)] bg-[var(--background)] text-xs"></div>
         <div class="flex w-full h-[406px] overflow-hidden">
           <div id="lineGutter" class="gutter-col w-11 shrink-0 overflow-hidden border-r border-[var(--border)] bg-[var(--background)] text-right"></div>
           <div class="relative flex-1 h-full overflow-hidden">
@@ -1866,6 +1867,7 @@ nop`,
     const saveBtn = document.getElementById('saveBtn');
     const delTemplateBtn = document.getElementById('delTemplateBtn');
     const savedGroup = document.getElementById('savedGroup');
+    const savedBar = document.getElementById('savedBar');
     const DRAFT_KEY = 'asm2rom-draft';
     const TEMPLATES_KEY = 'asm2rom-templates';
 
@@ -1882,6 +1884,40 @@ nop`,
       try { localStorage.setItem(TEMPLATES_KEY, JSON.stringify(map)); } catch {}
     }
 
+    function nextDefaultTemplateName(map) {
+      let i = 1;
+      while (`saved_${i}` in map) i++;
+      return `saved_${i}`;
+    }
+
+    function selectTemplateByName(name) {
+      const map = loadTemplates();
+      if (!(name in map)) return;
+      asmInput.value = map[name];
+      saveDraft();
+      render();
+      simReset();
+      renderSavedOptions(`tpl:${name}`);
+    }
+
+    function renameTemplate(oldName, newName) {
+      const clean = newName.trim();
+      if (!clean || clean === oldName) {
+        renderSavedOptions(presetSelect.value);
+        return;
+      }
+      const map = loadTemplates();
+      if (!(oldName in map)) return;
+      const rebuilt = {};
+      for (const k of Object.keys(map)) {
+        if (k === oldName) rebuilt[clean] = map[oldName];
+        else if (k !== clean) rebuilt[k] = map[k];
+      }
+      saveTemplates(rebuilt);
+      const wasSelected = presetSelect.value === `tpl:${oldName}`;
+      renderSavedOptions(wasSelected ? `tpl:${clean}` : presetSelect.value);
+    }
+
     function renderSavedOptions(selectKey) {
       const map = loadTemplates();
       const names = Object.keys(map);
@@ -1891,6 +1927,39 @@ nop`,
       savedGroup.classList.toggle('hidden', names.length === 0);
       if (selectKey) presetSelect.value = selectKey;
       delTemplateBtn.classList.toggle('hidden', !presetSelect.value.startsWith('tpl:'));
+
+      savedBar.classList.toggle('hidden', names.length === 0);
+      savedBar.innerHTML = '';
+      for (const name of names) {
+        const active = presetSelect.value === `tpl:${name}`;
+        const chip = document.createElement('span');
+        chip.className = `mono px-2 py-0.5 rounded border cursor-pointer select-none transition ${active ? 'btn-primary border-transparent' : 'border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:opacity-80'}`;
+        chip.textContent = name;
+        chip.title = 'Click to load · Double-click to rename';
+        chip.addEventListener('click', () => selectTemplateByName(name));
+        chip.addEventListener('dblclick', (e) => {
+          e.stopPropagation();
+          const inp = document.createElement('input');
+          inp.type = 'text';
+          inp.value = name;
+          inp.className = 'mono text-xs px-1.5 py-0.5 rounded border border-[var(--primary)] bg-[var(--card)] text-[var(--foreground)] focus:outline-none w-24';
+          chip.replaceWith(inp);
+          inp.focus();
+          inp.select();
+          let done = false;
+          const commit = () => {
+            if (done) return;
+            done = true;
+            renameTemplate(name, inp.value);
+          };
+          inp.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Enter') { ev.preventDefault(); commit(); }
+            else if (ev.key === 'Escape') { done = true; renderSavedOptions(presetSelect.value); }
+          });
+          inp.addEventListener('blur', commit);
+        });
+        savedBar.appendChild(chip);
+      }
     }
 
     function saveDraft() {
@@ -1900,15 +1969,14 @@ nop`,
     asmInput.addEventListener('input', saveDraft);
 
     saveBtn.addEventListener('click', () => {
-      const curSel = presetSelect.value.startsWith('tpl:') ? presetSelect.value.slice(4) : '';
-      const name = prompt('Template name:', curSel || 'my_program');
-      if (!name || !name.trim()) return;
-      const cleanName = name.trim();
       const map = loadTemplates();
-      map[cleanName] = asmInput.value;
+      const targetName = presetSelect.value.startsWith('tpl:')
+        ? presetSelect.value.slice(4)
+        : nextDefaultTemplateName(map);
+      map[targetName] = asmInput.value;
       saveTemplates(map);
       saveDraft();
-      renderSavedOptions(`tpl:${cleanName}`);
+      renderSavedOptions(`tpl:${targetName}`);
       const orig = saveBtn.textContent;
       saveBtn.textContent = 'Saved!';
       setTimeout(() => saveBtn.textContent = orig, 1200);
@@ -1925,21 +1993,15 @@ nop`,
 
     presetSelect.addEventListener('change', () => {
       const val = presetSelect.value;
-      delTemplateBtn.classList.toggle('hidden', !val.startsWith('tpl:'));
       if (val.startsWith('tpl:')) {
-        const map = loadTemplates();
-        const name = val.slice(4);
-        if (name in map) {
-          asmInput.value = map[name];
-          saveDraft();
-          render();
-          simReset();
-        }
+        selectTemplateByName(val.slice(4));
       } else {
+        delTemplateBtn.classList.add('hidden');
         asmInput.value = PRESETS[val] || '';
         saveDraft();
         render();
         simReset();
+        renderSavedOptions();
       }
     });
 
